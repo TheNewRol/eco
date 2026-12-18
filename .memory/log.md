@@ -16,3 +16,6 @@ Añadidos LICENSE y el ADR de la licencia.
 
 ## [2026-12-18] normalizacion | Cambio de licencia
 La licencia pasa de PolyForm Noncommercial a GPL-3.0 por compatibilidad con piper-tts.
+
+## [2026-12-18] normalizacion | PR 1 fusionado
+Actualizadas las páginas de Piper, detección de idioma, limpieza, pronunciación y arquitectura; cerrado el bug de pronunciación; numpy declarado en requirements.txt.

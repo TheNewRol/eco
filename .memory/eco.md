@@ -34,6 +34,7 @@ Ver [[backlogs/backlogs]].
 
 ## Bitácora
 ### 2026-12-18
+Fusionado el PR 1 de Carlos Valle: idioma más estable, síntesis por adelantado y pronunciación solo en voces españolas.
 Repo público, historial reescrito con correo noreply y licencia GPL-3.0.
 La wiki vive en `docs/`: añadidos conceptos y entidades.
 ### 2026-12-17

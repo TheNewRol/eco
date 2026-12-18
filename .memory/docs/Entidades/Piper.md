@@ -12,7 +12,8 @@ Paquete `piper-tts` (1.9.1 instalado). Cada voz son dos ficheros en `voces/`: `.
 ## En eco
 - `PiperVoice.load` carga la voz y `synthesize_wav` escribe el WAV.
 - Se precarga la voz por defecto y se hace una síntesis corta para calentar onnxruntime.
-- Las voces multilocutor usan `speaker_id` (`SPEAKERS`).
+- Se configura con `noise_scale` y `noise_w` (`NOISE_SCALE`, `NOISE_W`, ambos 0,5; `None` devuelve los valores por defecto de Piper). Se eliminó `SPEAKERS`: las voces multilocutor usan el locutor por defecto.
+- En voces españolas se sintetiza fonema a fonema (`synth_to_wav`): se quita el acento a las palabras átonas y se recorta el silencio inicial.
 - Licencia GPL-3.0.
 
 ## Relacionado

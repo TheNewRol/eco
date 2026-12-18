@@ -12,9 +12,11 @@ updated: 2026-12-18
 1. Los bloques de código con triple acento se sustituyen por «bloque de código».
 2. Se eliminan `` ` ``, `*`, `_`, `#`, `>` y `|`.
 3. Las URL pasan a «enlace».
-4. Se aplica el respelling de [[docs/Pronunciación]].
+
 
 ## Relacionado
+El respelling de [[docs/Pronunciación]] ya no forma parte de `clean`: se aplica después, y solo con voz española.
+
 [[docs/Conceptos/Detección de idioma]]
 
 ## Fuentes
