@@ -7,14 +7,14 @@ tags: [python, tts, windows]
 inicio: 2026-12-15
 repo: https://github.com/TheNewRol/eco
 cliente:
-updated: 2026-12-18
+updated: 2026-12-28
 ---
 
 ## Resumen
-Script de Python que lee con Piper (TTS local) el texto seleccionado al pulsar Alt+S.
+Script de Python que lee con Kokoro (TTS local) el texto seleccionado al pulsar Alt+S.
 
 ## Estado actual
-Arranca y carga la voz. En la prueba del 2026-12-15 el atajo se detectó dos veces pero la selección llegó vacía: la lectura de extremo a extremo no está verificada. Siguiente paso: reproducirlo, ver [[backlogs/Selección vacía al pulsar Alt+S]].
+Lee de extremo a extremo con Kokoro: el 2026-12-28 capturó la selección y empezó a sonar a los 3,4 s. Pendiente de fusionar: [PR 2](https://github.com/TheNewRol/eco/pull/2).
 
 ## Contexto para la IA
 - Windows 10, Python 3.13, entorno en `.venv/`. Dependencias en `requirements.txt`.
@@ -27,12 +27,15 @@ Arranca y carga la voz. En la prueba del 2026-12-15 el atajo se detectó dos vec
 Ver [[backlogs/backlogs]].
 
 ## Decisiones
-- [[adr/Sintetizar la voz en local con Piper]] — aceptada
+- [[adr/Sintetizar la voz en local con Piper]] — sustituida
+- [[adr/Sintetizar la voz en local con Kokoro]] — aceptada
 - [[adr/No versionar las voces en git]] — aceptada
 - [[adr/Licenciar con PolyForm Noncommercial]] — sustituida
 - [[adr/Licenciar con GPL-3.0]] — aceptada
 
 ## Bitácora
+### 2026-12-28
+PR 2: Piper sustituido por Kokoro, audio en un flujo continuo y primera frase sola para reducir la espera.
 ### 2026-12-18
 Fusionado el PR 1 de Carlos Valle: idioma más estable, síntesis por adelantado y pronunciación solo en voces españolas.
 Repo público, historial reescrito con correo noreply y licencia GPL-3.0.

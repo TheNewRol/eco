@@ -1,6 +1,6 @@
 # eco
 
-Lee en voz alta el texto seleccionado en cualquier app de Windows, en local, con [Piper](https://github.com/OHF-Voice/piper1-gpl).
+Lee en voz alta el texto seleccionado en cualquier app de Windows, en local, con [Kokoro](https://github.com/thewh1teagle/kokoro-onnx).
 
 ## Instalación
 
@@ -14,13 +14,19 @@ python -m venv .venv
 .\.venv\Scripts\python.exe -m pip install -r requirements.txt
 ```
 
-Las voces no están en el repositorio. Descárgalas en `voces/`:
+El modelo y las voces no están en el repositorio (unos 350 MB). Descárgalos en `voces/`:
 
 ```powershell
-.\.venv\Scripts\python.exe -m piper.download_voices es_MX-claude-high en_US-lessac-high --data-dir voces
+New-Item -ItemType Directory -Force voces
 ```
 
-Opcionales: `ca_ES-upc_ona-medium` (catalán) y `pt_PT-tugão-medium` (portugués).
+```powershell
+curl.exe -L -o voces\kokoro-v1.0.onnx https://github.com/thewh1teagle/kokoro-onnx/releases/download/model-files-v1.0/kokoro-v1.0.onnx
+```
+
+```powershell
+curl.exe -L -o voces\voices-v1.0.bin https://github.com/thewh1teagle/kokoro-onnx/releases/download/model-files-v1.0/voices-v1.0.bin
+```
 
 ## Uso
 
@@ -31,6 +37,8 @@ Opcionales: `ca_ES-upc_ona-medium` (catalán) y `pt_PT-tugão-medium` (portugué
 - **Alt+S**: lee la selección; si ya está leyendo, para.
 - **Alt+Q**: sale.
 
+Lee en español, inglés o portugués según el idioma que detecta. La voz y la velocidad se cambian en `VOICES` y `SPEED`, al principio de `leer_seleccion.py`.
+
 ## Licencia
 
-[GPL-3.0](LICENSE). Usa `piper-tts`, que también es GPL-3.0.
+[GPL-3.0](LICENSE).

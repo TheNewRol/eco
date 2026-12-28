@@ -1,12 +1,12 @@
 ---
 type: decision
-status: aceptada
+status: sustituida
 fecha: 2026-12-15
 description: El texto a voz se hace en local con Piper.
 aliases: []
 sustituye:
-sustituida_por:
-updated: 2026-12-17
+sustituida_por: "[[adr/Sintetizar la voz en local con Kokoro]]"
+updated: 2026-12-28
 ---
 
 ## Contexto

@@ -1,30 +1,23 @@
-"""Lee en voz alta el texto seleccionado en cualquier app de Windows, en local, con Piper.
+"""Lee en voz alta el texto seleccionado en cualquier app de Windows, en local, con Kokoro.
 
 Uso:  python leer_seleccion.py
 Atajo: Alt+S -> lee la selección (si ya está leyendo, para).
 Salir: Alt+Q
 """
-import io
-import os
 import queue
 import re
 import signal
 import sys
 import time
-import wave
-import tempfile
+import textwrap
 import threading
-import winsound
 from pathlib import Path
 
 import keyboard
 import numpy as np
 import pyperclip
-
-try:
-    from piper_tts import PiperVoice, SynthesisConfig
-except ImportError:  # piper-tts antiguo
-    from piper import PiperVoice, SynthesisConfig
+import sounddevice as sd
+from kokoro_onnx import Kokoro
 
 try:
     from langdetect import DetectorFactory, detect_langs
@@ -38,26 +31,40 @@ QUIT_KEY = "alt+q"
 DEFAULT_LANG = "es"
 LANG_MIN_PROB = 0.9  # confianza mínima para cambiar del idioma por defecto
 VOICES_DIR = Path(__file__).parent / "voces"
-# idioma -> voz de Piper (descargar con: python -m piper.download_voices <voz> --data-dir voces)
+KOKORO_MODEL = VOICES_DIR / "kokoro-v1.0.onnx"  # descargar: ver docs de kokoro-onnx
+KOKORO_VOICES = VOICES_DIR / "voices-v1.0.bin"
+SPEED = 0.9  # 1.0 = normal; más bajo = más lento y pausado
+SENTENCE_PAUSE = 0.25  # s entre frases
+CLAUSE_PAUSE = 0.1  # s entre cláusulas (comas, punto y coma)
+# idioma -> (código de idioma de Kokoro, voz). Voces en español: ef_dora (F), em_alex (M), em_santa (M).
 VOICES = {
-    "es": "es_MX-claude-high",
-    "en": "en_US-lessac-high",
-    "ca": "ca_ES-upc_ona-medium",
-    "pt": "pt_PT-tugão-medium",
+    "es": ("es", "ef_dora"),
+    "en": ("en-us", "af_heart"),
+    "pt": ("pt-br", "pf_dora"),
 }
 
-# Variación de la voz (por defecto de Piper: 0.667 y 0.8). Más bajo = más estable y menos siseo.
-# Pon None en ambos para volver al comportamiento original.
-NOISE_SCALE = 0.5
-NOISE_W = 0.5
+LEAD_SILENCE = 0.25  # s al inicio de cada lectura: Windows tarda en abrir el audio y se come el principio
 
-_copy_until = 0.0
-_loaded = {}
+_loaded = None
 _stop = threading.Event()
 _busy = threading.Lock()
+_copy_until = 0.0
+_pressed = 0.0  # cuándo se pulsó el atajo
+
+
+def _lap(step):
+    print(f"  {step}: {time.time() - _pressed:.1f} s")
+
+
+def model():
+    global _loaded
+    if _loaded is None:
+        _loaded = Kokoro(str(KOKORO_MODEL), str(KOKORO_VOICES))
+    return _loaded
 
 
 def voice_for(text):
+    """Devuelve (idioma de Kokoro, voz) según el idioma detectado del texto."""
     lang = DEFAULT_LANG
     if detect_langs:
         try:
@@ -67,27 +74,25 @@ def voice_for(text):
                 lang = best.lang
         except Exception:
             pass
-    name = VOICES.get(lang, VOICES[DEFAULT_LANG])
-    if not (VOICES_DIR / f"{name}.onnx.json").exists():
-        print(f"falta la voz {name} (idioma {lang}); uso {VOICES[DEFAULT_LANG]}")
-        name = VOICES[DEFAULT_LANG]
-    return _load(name)
+    return VOICES.get(lang, VOICES[DEFAULT_LANG])
 
 
-def _load(name):
-    if name not in _loaded:
-        _loaded[name] = PiperVoice.load(str(VOICES_DIR / f"{name}.onnx"))
-    return _loaded[name], SynthesisConfig(noise_scale=NOISE_SCALE, noise_w_scale=NOISE_W)
-
-
-def chunks(text, max_len=400):
-    """Trocea por frases para empezar a hablar pronto y poder parar."""
+def chunks(text, sizes=(200, 400), long_sentence=200):
+    """Trocea por frases: la primera va sola para empezar pronto y el resto se agrupa."""
     parts, cur = [], ""
-    for s in re.split(r"(?<=[.!?\n])\s+", text):
-        if len(cur) + len(s) > max_len and cur:
-            parts.append(cur)
-            cur = ""
-        cur += s + " "
+    for sentence in re.split(r"(?<=[.!?\n])\s+", text):
+        # una frase solo se parte si es muy larga, y por sus comas
+        limit = long_sentence if parts else 100  # la primera frase manda en la espera
+        units = re.split(r"(?<=[,;:])\s+", sentence) if len(sentence) > limit else [sentence]
+        for unit in units:
+            for bit in textwrap.wrap(unit, sizes[-1], break_long_words=False):
+                if cur and len(cur) + len(bit) > sizes[1 if len(parts) > 1 else 0]:
+                    parts.append(cur)
+                    cur = ""
+                cur += bit + " "
+                if not parts and len(cur) >= 20:
+                    parts.append(cur)
+                    cur = ""
     if cur.strip():
         parts.append(cur)
     return parts
@@ -175,7 +180,7 @@ def clean(text):
 
 
 def respell(text):
-    """Cambia los tecnicismos en inglés por una grafía española (solo para voces españolas)."""
+    """Cambia los tecnicismos en inglés por una grafía española (solo para voz en español)."""
     return _PRON_RE.sub(_respell, text)
 
 
@@ -200,108 +205,69 @@ def get_selection():
     return text
 
 
-def play(path):
-    with wave.open(path) as w:
-        secs = w.getnframes() / w.getframerate()
-    winsound.PlaySound(path, winsound.SND_FILENAME | winsound.SND_ASYNC)
-    end = time.time() + secs
-    while time.time() < end and not _stop.is_set():
-        time.sleep(0.05)
-    if _stop.is_set():
-        winsound.PlaySound(None, winsound.SND_PURGE)
+def synth(text, lang, voice_name):
+    """Sintetiza un trozo con Kokoro: devuelve (audio mono float32, frecuencia)."""
+    audio, sr = model().create(
+        text, voice=voice_name, speed=SPEED, lang=lang,
+        sentence_pause=SENTENCE_PAUSE, clause_pause=CLAUSE_PAUSE,
+    )
+    audio = np.clip(np.asarray(audio, dtype=np.float32).ravel(), -1, 1)
+    # Kokoro recorta el silencio final: se repone la pausa entre un trozo y el siguiente
+    pause = SENTENCE_PAUSE if text.rstrip().endswith((".", "!", "?")) else CLAUSE_PAUSE
+    return np.concatenate([audio, np.zeros(int(pause * sr), np.float32)]), sr
 
 
-# espeak-ng marca con acento tónico casi todas las palabras del español, también las átonas
-# ("cada ˈuna ˈes ˈun"), y la voz las lee una a una con pausas ("cada, una"). Se lo quitamos.
-_UNSTRESSED_ES = (
-    "el la los las un una unos unas de del al a en y e o u ni que se su sus mi mis tu tus "
-    "con por para sin es son lo le les me te nos"
-).split()
-_STRESS = "ˈˌ"
-_func_cache = {}
-
-
-def _no_stress(p):
-    return "".join(c for c in p if c not in _STRESS)
-
-
-def _unstressed_set(voice):
-    if id(voice) not in _func_cache:
-        _func_cache[id(voice)] = {_no_stress("".join(voice.phonemize(w)[0])) for w in _UNSTRESSED_ES}
-    return _func_cache[id(voice)]
-
-
-def synth_to_wav(voice, cfg, text, w):
-    """Como voice.synthesize_wav, pero en voces españolas quita el acento a las palabras átonas."""
-    if not voice.config.espeak_voice.startswith("es"):
-        return voice.synthesize_wav(text, w, syn_config=cfg)
-    func = _unstressed_set(voice)
-    w.setnchannels(1)
-    w.setsampwidth(2)
-    w.setframerate(voice.config.sample_rate)
-    for sent in voice.phonemize(text):
-        words = "".join(sent).split(" ")
-        words = [_no_stress(x) if _no_stress(x.rstrip(".,;:!?")) in func else x for x in words]
-        # la coma inicial evita que la voz se coma el arranque de la frase ("Hago" sonaba "co")
-        phonemes = list(", " + " ".join(words))
-        audio = np.asarray(voice.phoneme_ids_to_audio(voice.phonemes_to_ids(phonemes), cfg)).ravel()
-        peak = np.abs(audio).max()  # igual que Piper: cada frase se normaliza
-        if peak > 1e-8:
-            audio = audio / peak
-            # se recorta el silencio que deja esa coma: solo interesa su efecto en el modelo
-            h = voice.config.sample_rate // 100  # envolvente en ventanas de 10 ms
-            env = np.abs(audio[: len(audio) // h * h]).reshape(-1, h).mean(axis=1)
-            loud = env > 0.1 * env.max()  # inicio = primeros 30 ms seguidos con voz (ignora clics y soplidos)
-            start = int(np.argmax(loud[:-2] & loud[1:-1] & loud[2:])) * h if len(loud) > 2 else 0
-            audio = audio[max(0, start - 5 * h):]
-        w.writeframes((np.clip(audio, -1, 1) * 32767).astype(np.int16).tobytes())
-
-
-LEAD_SILENCE = 0.25  # s al inicio de cada lectura: Windows tarda en abrir el audio y se come el principio
-
-
-def _add_lead_silence(path, secs=LEAD_SILENCE):
-    with wave.open(path) as w:
-        params, frames = w.getparams(), w.readframes(w.getnframes())
-    pad = b"\x00" * (int(secs * params.framerate) * params.nchannels * params.sampwidth)
-    with wave.open(path, "wb") as w:
-        w.setparams(params)
-        w.writeframes(pad + frames)
-
-
-def _synth_worker(voice, cfg, parts, q):
-    """Sintetiza los trozos por adelantado mientras suena el anterior (evita pausas entre ellos)."""
+def _synth_worker(lang, voice_name, parts, q):
+    """Sintetiza los trozos por adelantado mientras suena el anterior."""
     try:
-        for i, part in enumerate(parts):
+        for part in parts:
             if _stop.is_set():
                 break
-            fd, path = tempfile.mkstemp(suffix=".wav")
-            os.close(fd)
-            with wave.open(path, "wb") as w:
-                synth_to_wav(voice, cfg, part, w)
-            if i == 0:
-                _add_lead_silence(path)
-            q.put(path)
+            item = synth(part, lang, voice_name)
+            if part is parts[0]:
+                _lap("primer trozo generado")
+            q.put(item)
     finally:
         q.put(None)
+
+
+def play(q):
+    """Reproduce todos los trozos en un único flujo de audio, sin reabrirlo entre ellos."""
+    stream = None
+    try:
+        while (item := q.get()) is not None:
+            audio, sr = item
+            if _stop.is_set():
+                continue  # se vacía la cola para que el hilo de síntesis termine
+            if stream is None:
+                stream = sd.OutputStream(samplerate=sr, channels=1, dtype="float32")
+                stream.start()
+                _lap("suena")
+                audio = np.concatenate([np.zeros(int(LEAD_SILENCE * sr), np.float32), audio])
+            step = sr // 20  # bloques de 50 ms para poder parar
+            for i in range(0, len(audio), step):
+                if _stop.is_set():
+                    stream.abort()
+                    break
+                stream.write(audio[i:i + step])
+        if stream and not _stop.is_set():
+            stream.stop()  # espera a que suene lo que queda
+    finally:
+        if stream:
+            stream.close()
 
 
 def speak(text):
     with _busy:
         _stop.clear()
-        voice, cfg = voice_for(text)  # el idioma se detecta sobre el texto original
-        if voice.config.espeak_voice.startswith("es"):
+        lang, voice_name = voice_for(text)  # el idioma se detecta sobre el texto original
+        if lang == "es":
             text = respell(text)
         q = queue.Queue(maxsize=2)
         threading.Thread(
-            target=_synth_worker, args=(voice, cfg, chunks(text), q), daemon=True
+            target=_synth_worker, args=(lang, voice_name, chunks(text), q), daemon=True
         ).start()
-        while (path := q.get()) is not None:
-            try:
-                if not _stop.is_set():
-                    play(path)
-            finally:
-                os.remove(path)
+        play(q)
 
 
 def on_hotkey():
@@ -309,25 +275,27 @@ def on_hotkey():
     if _busy.locked():
         _stop.set()
         return
+    global _pressed
+    _pressed = time.time()
     raw = get_selection()
+    _lap("texto copiado")
     print("seleccion:", repr(raw[:80]))
     text = clean(raw)
     if text:
         threading.Thread(target=speak, args=(text,), daemon=True).start()
 
+
 if __name__ == "__main__":
     if sys.platform != "win32":
-        sys.exit("Este script es para Windows (usa winsound).")
+        sys.exit("Este script es para Windows.")
     # el Ctrl+C simulado llega también a esta consola si tiene el foco: se ignora solo durante la copia
     def _sigint(*_):
         if time.time() > _copy_until:
             raise KeyboardInterrupt
     signal.signal(signal.SIGINT, _sigint)
-    # precarga la voz por defecto y hace una síntesis corta para calentar onnxruntime
+    # precarga el modelo y hace una síntesis corta para calentar onnxruntime
     print("Cargando voz...")
-    voice, cfg = _load(VOICES[DEFAULT_LANG])
-    with wave.open(io.BytesIO(), "wb") as w:
-        synth_to_wav(voice, cfg, "Listo.", w)
+    synth("Listo.", *VOICES[DEFAULT_LANG])
     keyboard.add_hotkey(HOTKEY, on_hotkey)
     print(f"Listo. {HOTKEY} lee la selección (otra vez para parar). {QUIT_KEY} sale.")
     keyboard.wait(QUIT_KEY)

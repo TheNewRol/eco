@@ -19,3 +19,6 @@ La licencia pasa de PolyForm Noncommercial a GPL-3.0 por compatibilidad con pipe
 
 ## [2026-12-18] normalizacion | PR 1 fusionado
 Actualizadas las páginas de Piper, detección de idioma, limpieza, pronunciación y arquitectura; cerrado el bug de pronunciación; numpy declarado en requirements.txt.
+
+## [2026-12-28] normalizacion | Cambio de Piper a Kokoro
+Nuevo ADR, entidades Kokoro y sounddevice (sustituyen a Piper y winsound) y páginas de arquitectura, troceado, idioma e instalación al día.

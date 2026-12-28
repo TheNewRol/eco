@@ -14,4 +14,4 @@ updated: 2026-12-17
 - Las teclas seguían pulsadas al enviar Ctrl+C.
 
 ## Tareas
-- [ ] Reproducir en el Bloc de notas y en el navegador #later
+- [x] No se reproduce: el 2026-12-28 la selección llegó completa

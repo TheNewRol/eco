@@ -3,3 +3,5 @@ __pycache__/
 voces/*.onnx
 voces/*.onnx.json
 voces/*.wav
+voces/*.bin
+pruebas/

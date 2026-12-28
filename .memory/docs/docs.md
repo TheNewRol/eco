@@ -2,7 +2,7 @@
 type: index
 description: La wiki de eco: guías, conceptos y entidades que explican cómo funciona el proyecto.
 aliases: [wiki, documentación]
-updated: 2026-12-18
+updated: 2026-12-28
 ---
 
 ## Guías
@@ -17,11 +17,11 @@ updated: 2026-12-18
 - [[docs/Conceptos/Limpieza del texto]] — qué se quita o cambia antes de leer.
 
 ## Entidades
-- [[docs/Entidades/Piper]] — motor de texto a voz.
+- [[docs/Entidades/Kokoro]] — motor de texto a voz.
 - [[docs/Entidades/keyboard]] — atajos globales y teclas simuladas.
 - [[docs/Entidades/pyperclip]] — acceso al portapapeles.
 - [[docs/Entidades/langdetect]] — detección del idioma.
-- [[docs/Entidades/winsound]] — reproducción del WAV en Windows.
+- [[docs/Entidades/sounddevice]] — reproducción del audio.
 
 ## Fuentes
 Ninguna todavía. Los originales irían en `raw/` y su resumen en [[docs/Fuentes]].
